@@ -9,8 +9,8 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const API_ID = process.env.VIP_API_ID;
-  const API_KEY = process.env.VIP_API_KEY;
+  const API_ID = (process.env.VIP_API_ID || '').trim();
+  const API_KEY = (process.env.VIP_API_KEY || '').trim();
 
   if (!API_ID || !API_KEY) {
     return res.status(500).json({
@@ -35,12 +35,30 @@ export default async function handler(req, res) {
     const vipResponse = await fetch('https://vip-reseller.co.id/api/game-feature', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json, text/plain, */*',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
       },
       body: formData.toString()
     });
 
-    const json = await vipResponse.json();
+    const rawText = await vipResponse.text();
+    let json;
+
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      const preview = rawText
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 140);
+
+      return res.status(502).json({
+        result: false,
+        message: `Server VIP Reseller merespons non-JSON (HTTP ${vipResponse.status}): ${preview || 'Halaman HTML / Blokir Cloudflare'}`
+      });
+    }
 
     if (!json.result || !Array.isArray(json.data)) {
       return res.status(200).json(json);
@@ -53,15 +71,14 @@ export default async function handler(req, res) {
       const code = (item.code || '').toUpperCase();
       return (
         validGames.includes(gameName) &&
-        item.status === 'available' &&
+        String(item.status || '').toLowerCase() === 'available' &&
         !code.includes('GLOBAL')
       );
     });
 
     // Helper untuk memecah nama & keterangan dari format VIP Reseller
-    // Contoh: "5 Diamonds (5 + 0 Bonus)" -> name: "5 Diamonds", note: "5 + 0 Bonus"
     const parseProduct = (rawName) => {
-      let clean = rawName.replace(/^1x\s+/i, '').trim();
+      let clean = String(rawName || '').replace(/^1x\s+/i, '').trim();
       let name = clean;
       let note = 'Server Indonesia • Instan';
 
@@ -70,7 +87,6 @@ export default async function handler(req, res) {
         name = match[1].trim();
         note = match[2].trim();
       }
-      // Seragamkan "150 Diamond" menjadi "150 Diamonds"
       name = name.replace(/\bDiamond\b(?!\s*Pass)/i, 'Diamonds');
       return { name, note };
     };
@@ -96,7 +112,7 @@ export default async function handler(req, res) {
     const cheapestMap = new Map();
 
     for (const item of filtered) {
-      const hargaModal = Number(item.price?.basic || item.price || 0);
+      const hargaModal = Number(item.price?.basic ?? item.price ?? 0);
       if (hargaModal <= 0) continue;
 
       const { name, note } = parseProduct(item.name || '');
