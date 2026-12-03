@@ -11,6 +11,7 @@ export default async function handler(req, res) {
 
   const API_ID = (process.env.VIP_API_ID || '').trim();
   const API_KEY = (process.env.VIP_API_KEY || '').trim();
+  const UPSTREAM_BASE = (process.env.VIP_PROXY_URL || 'https://vip-proxy.farrasoke88.workers.dev').replace(/\/+$/, '');
 
   if (!API_ID || !API_KEY) {
     return res.status(500).json({
@@ -32,12 +33,11 @@ export default async function handler(req, res) {
     formData.append('filter_type', 'game');
     formData.append('filter_value', 'Mobile Legends');
 
-    const vipResponse = await fetch('https://vip-reseller.co.id/api/game-feature', {
+    const vipResponse = await fetch(`${UPSTREAM_BASE}/game-feature`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
-        'Accept': 'application/json, text/plain, */*',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+        'Accept': 'application/json'
       },
       body: formData.toString()
     });
@@ -56,7 +56,7 @@ export default async function handler(req, res) {
 
       return res.status(502).json({
         result: false,
-        message: `Server VIP Reseller merespons non-JSON (HTTP ${vipResponse.status}): ${preview || 'Halaman HTML / Blokir Cloudflare'}`
+        message: `Upstream merespons non-JSON (HTTP ${vipResponse.status}): ${preview || 'Halaman HTML'}`
       });
     }
 
